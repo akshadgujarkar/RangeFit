@@ -11,6 +11,7 @@ export interface KeeperConfig {
   pollIntervalMs: number;
   edgeThresholdPercent: number; // e.g. 0.20 = within 20% of boundary
   maxDustBps: bigint; // e.g. 1000n = 10%
+  idleThresholdBps?: bigint; // e.g. 500n = 5% idle reserves triggers absorption rebalance
   targetWidthTicks: number; // e.g. 240 ticks
   minWidthTicks?: number;
   maxWidthTicks?: number;
@@ -33,6 +34,7 @@ export function loadConfig(cliArgs: string[] = []): KeeperConfig {
     pollIntervalMs: Number(process.env.POLL_INTERVAL_MS || "5000"),
     edgeThresholdPercent: Number(process.env.EDGE_THRESHOLD_PERCENT || "0.20"),
     maxDustBps: BigInt(process.env.MAX_DUST_BPS || "1000"),
+    idleThresholdBps: BigInt(process.env.IDLE_THRESHOLD_BPS || "500"),
     targetWidthTicks: Number(process.env.TARGET_WIDTH_TICKS || "240"),
     dryRun: isDryRun,
     runOnce: isOnce,

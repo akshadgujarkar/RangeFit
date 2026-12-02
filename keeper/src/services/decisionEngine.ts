@@ -27,9 +27,11 @@ export interface RebalanceDecision {
   reason: string;
   isOutOfRange: boolean;
   isNearEdge: boolean;
+  isIdleAbsorption: boolean;
   isCooldownActive: boolean;
   isDeviationExcessive: boolean;
   deviationBps: bigint;
+  idleRatioBps: bigint;
 }
 
 /**
@@ -43,12 +45,28 @@ export function computePriceDeviationBps(spotPriceX96: bigint, emaPriceX96: bigi
 }
 
 /**
- * Evaluates whether a swapless rebalance should be executed based on Section 10 rules.
+ * Computes idle reserve ratio in basis points relative to total vault inventory valued in token1.
+ */
+export function computeIdleRatioBps(state: Pick<PoolVaultState, "spotPriceX96" | "idle0" | "idle1" | "totalInv0" | "totalInv1">): bigint {
+  if (state.spotPriceX96 === 0n) return 0n;
+  const s2 = state.spotPriceX96 * state.spotPriceX96;
+  const idleValue1 = ((state.idle0 * s2) >> 192n) + state.idle1;
+  const totalValue1 = ((state.totalInv0 * s2) >> 192n) + state.totalInv1;
+  if (totalValue1 === 0n) return 0n;
+  return (idleValue1 * 10000n) / totalValue1;
+}
+
+/**
+ * Evaluates whether a swapless rebalance should be executed based on Section 10 rules
+ * plus idle reserve absorption.
  */
 export function evaluateRebalance(
   state: PoolVaultState,
-  edgeThresholdPercent: number = 0.20
+  edgeThresholdPercent: number = 0.20,
+  idleThresholdBps: bigint = 500n
 ): RebalanceDecision {
+  const idleRatioBps = computeIdleRatioBps(state);
+
   // 1. Guard check: Keeper allowlist
   if (state.keeperOnly && !state.isAuthorizedKeeper) {
     return {
@@ -56,9 +74,11 @@ export function evaluateRebalance(
       reason: "Unauthorized keeper: keeperOnly mode is active and caller is not allowlisted",
       isOutOfRange: false,
       isNearEdge: false,
+      isIdleAbsorption: false,
       isCooldownActive: false,
       isDeviationExcessive: false,
       deviationBps: 0n,
+      idleRatioBps,
     };
   }
 
@@ -72,9 +92,11 @@ export function evaluateRebalance(
       reason: `Cooldown active: ${remaining}s remaining before next rebalance permitted`,
       isOutOfRange: false,
       isNearEdge: false,
+      isIdleAbsorption: false,
       isCooldownActive: true,
       isDeviationExcessive: false,
       deviationBps: 0n,
+      idleRatioBps,
     };
   }
 
@@ -87,9 +109,11 @@ export function evaluateRebalance(
       reason: `Price deviation too high: spot deviates ${deviationBps} bps > max ${state.maxDeviationBps} bps`,
       isOutOfRange: false,
       isNearEdge: false,
+      isIdleAbsorption: false,
       isCooldownActive: false,
       isDeviationExcessive: true,
       deviationBps,
+      idleRatioBps,
     };
   }
 
@@ -100,9 +124,11 @@ export function evaluateRebalance(
       reason: "Initial deployment: position has 0 active liquidity and pending idle deposits",
       isOutOfRange: true,
       isNearEdge: false,
+      isIdleAbsorption: true,
       isCooldownActive: false,
       isDeviationExcessive: false,
       deviationBps,
+      idleRatioBps,
     };
   }
 
@@ -116,9 +142,11 @@ export function evaluateRebalance(
       reason: `Out of range: current tick ${state.currentTick} outside [${state.tickLower}, ${state.tickUpper}]`,
       isOutOfRange: true,
       isNearEdge: false,
+      isIdleAbsorption: false,
       isCooldownActive: false,
       isDeviationExcessive: false,
       deviationBps,
+      idleRatioBps,
     };
   }
 
@@ -136,19 +164,38 @@ export function evaluateRebalance(
       reason: `Near boundary: tick ${state.currentTick} within edge threshold of [${state.tickLower}, ${state.tickUpper}]`,
       isOutOfRange: false,
       isNearEdge: true,
+      isIdleAbsorption: false,
       isCooldownActive: false,
       isDeviationExcessive: false,
       deviationBps,
+      idleRatioBps,
+    };
+  }
+
+  // 7. Idle reserve absorption check: sweep accumulated deposits into active liquidity
+  if (idleThresholdBps > 0n && idleRatioBps >= idleThresholdBps) {
+    return {
+      shouldRebalance: true,
+      reason: `Idle absorption: ${idleRatioBps} bps idle reserves exceed threshold ${idleThresholdBps} bps`,
+      isOutOfRange: false,
+      isNearEdge: false,
+      isIdleAbsorption: true,
+      isCooldownActive: false,
+      isDeviationExcessive: false,
+      deviationBps,
+      idleRatioBps,
     };
   }
 
   return {
     shouldRebalance: false,
-    reason: `Position healthy and centered in range [${state.tickLower}, ${state.tickUpper}]`,
+    reason: `Position healthy and centered in range [${state.tickLower}, ${state.tickUpper}] (idle: ${idleRatioBps} bps)`,
     isOutOfRange: false,
     isNearEdge: false,
+    isIdleAbsorption: false,
     isCooldownActive: false,
     isDeviationExcessive: false,
     deviationBps,
+    idleRatioBps,
   };
 }

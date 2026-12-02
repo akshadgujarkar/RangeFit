@@ -35,6 +35,7 @@ export const RangeFitHookAbi = parseAbi([
   "function poolConfigured() external view returns (bool)",
   "function poolId() external view returns (bytes32)",
   "function poolKey() external view returns (address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks)",
+  "function getValuationSqrtPriceX96() external view returns (uint160 sqrtPriceX96)",
 
   // Previews
   "function previewDeposit(uint256 amount0, uint256 amount1) external view returns (uint256 sharesMinted)",

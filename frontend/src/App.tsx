@@ -16,7 +16,7 @@ const queryClient = new QueryClient();
 
 const DashboardContent: React.FC = () => {
   const vault = useRangeFitVault();
-  const { totalSwapsAvoided, totalFeesSavedUsd } = useRebalanceHistory();
+  const { totalSwapsAvoided, totalFeesSavedUsd } = useRebalanceHistory(vault);
 
   return (
     <div className="min-h-screen w-full bg-[#09090b] text-zinc-100 flex flex-col justify-start relative">
@@ -68,7 +68,7 @@ const DashboardContent: React.FC = () => {
 
         {/* 3. Rebalance Activity Feed */}
         <section className="pt-1">
-          <ActivityFeed />
+          <ActivityFeed vault={vault} />
         </section>
 
         {/* Footer */}

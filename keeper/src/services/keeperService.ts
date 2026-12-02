@@ -229,7 +229,8 @@ export class KeeperService {
 
     const decision: RebalanceDecision = evaluateRebalance(
       state,
-      this.config.edgeThresholdPercent
+      this.config.edgeThresholdPercent,
+      this.config.idleThresholdBps ?? 500n
     );
 
     console.log(`  • Decision: ${decision.reason}`);
@@ -252,6 +253,21 @@ export class KeeperService {
 
     if (!solved) {
       console.warn("  [!] Solver could not find a feasible range conforming to dust & width limits.");
+      return;
+    }
+
+    // Loop-prevention safeguard: for pure idle absorption (when active liquidity exists and
+    // price is still in range), skip rebalancing unless it meaningfully reduces idle dust.
+    if (
+      decision.isIdleAbsorption &&
+      state.activeLiquidity > 0n &&
+      !decision.isOutOfRange &&
+      !decision.isNearEdge &&
+      solved.dustBps >= decision.idleRatioBps
+    ) {
+      console.log(
+        `  • Skipping idle absorption: solved residual dust (${solved.dustBps} bps) does not improve idle ratio (${decision.idleRatioBps} bps).`
+      );
       return;
     }
 

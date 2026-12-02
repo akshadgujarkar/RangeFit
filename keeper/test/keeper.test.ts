@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   evaluateRebalance,
   computePriceDeviationBps,
+  computeIdleRatioBps,
   type PoolVaultState,
 } from "../src/services/decisionEngine.js";
 import { solveOptimalRange } from "../src/services/solverService.js";
@@ -124,6 +125,45 @@ describe("DecisionEngine Tests", () => {
     const decision = evaluateRebalance(state, 0.20);
     expect(decision.shouldRebalance).toBe(false);
     expect(decision.reason).toContain("Unauthorized keeper");
+  });
+
+  it("Idle reserves below threshold do not trigger idle absorption", () => {
+    const state = getBaseState();
+    // idle0 = 1, idle1 = 1 -> 2 out of 200 = 100 bps (1% < 5% default)
+    expect(computeIdleRatioBps(state)).toBe(100n);
+    const decision = evaluateRebalance(state, 0.20, 500n);
+    expect(decision.shouldRebalance).toBe(false);
+    expect(decision.isIdleAbsorption).toBe(false);
+    expect(decision.idleRatioBps).toBe(100n);
+  });
+
+  it("Significant idle deposit (>= 5%) triggers idle absorption even when centered", () => {
+    const state = getBaseState();
+    state.idle0 = 20n * 10n ** 18n;
+    state.idle1 = 0n;
+    state.totalInv0 = 120n * 10n ** 18n;
+    state.totalInv1 = 100n * 10n ** 18n;
+    // 20 / 220 = 909 bps >= 500 bps
+    const decision = evaluateRebalance(state, 0.20, 500n);
+    expect(decision.shouldRebalance).toBe(true);
+    expect(decision.isIdleAbsorption).toBe(true);
+    expect(decision.isOutOfRange).toBe(false);
+    expect(decision.isNearEdge).toBe(false);
+    expect(decision.reason).toContain("Idle absorption");
+  });
+
+  it("Cooldown blocks idle absorption rebalance when active", () => {
+    const state = getBaseState();
+    state.idle0 = 50n * 10n ** 18n;
+    state.totalInv0 = 150n * 10n ** 18n;
+    state.lastRebalance = 1980;
+    state.cooldown = 60;
+    state.currentTimestamp = 2000;
+
+    const decision = evaluateRebalance(state, 0.20, 500n);
+    expect(decision.shouldRebalance).toBe(false);
+    expect(decision.isCooldownActive).toBe(true);
+    expect(decision.isIdleAbsorption).toBe(false);
   });
 });
 

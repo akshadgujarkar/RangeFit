@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { formatUnits } from "viem";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/lightswind/tabs";
 import { Input } from "@/components/lightswind/input";
 import { Slider } from "@/components/lightswind/slider";
@@ -15,8 +16,8 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
   const [tab, setTab] = useState<string>("deposit");
 
   // Deposit Form State
-  const [amount0, setAmount0] = useState<string>("1.0");
-  const [amount1, setAmount1] = useState<string>("2540.0");
+  const [amount0, setAmount0] = useState<string>("10.0");
+  const [amount1, setAmount1] = useState<string>((10.0 * vault.spotPrice).toFixed(2));
 
   // Withdraw Form State
   const [withdrawPercent, setWithdrawPercent] = useState<number>(50);
@@ -27,7 +28,12 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
     status: depositStatus,
     errorMessage: depositError,
     reset: resetDeposit,
-  } = useDeposit();
+  } = useDeposit(
+    vault.token0Address,
+    vault.token1Address,
+    vault.token0Decimals,
+    vault.token1Decimals
+  );
 
   const {
     handleWithdraw,
@@ -40,16 +46,21 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
   // Calculations for Deposit
   const parsed0 = parseFloat(amount0) || 0;
   const parsed1 = parseFloat(amount1) || 0;
-  const totalDepositValUsd = parsed0 * vault.spotPrice + parsed1;
+  const totalDepositValToken1 = parsed0 * vault.spotPrice + parsed1;
   const estSharesMinted = calculateEstimatedShares(
     parsed0,
     parsed1,
     vault.spotPrice,
     vault.totalShares,
-    vault.totalVaultValueUsd
+    vault.totalVaultValueUsd,
+    vault.token1Decimals
   );
-  const futureTotalVal = vault.totalVaultValueUsd + totalDepositValUsd;
-  const estPoolSharePct = futureTotalVal > 0 ? (totalDepositValUsd / futureTotalVal) * 100 : 0;
+  const futureTotalVal = vault.totalVaultValueUsd + totalDepositValToken1;
+  const estPoolSharePct = futureTotalVal > 0 ? (totalDepositValToken1 / futureTotalVal) * 100 : 0;
+
+  const userSharesHuman = Number(formatUnits(vault.userShares, vault.token1Decimals));
+  const totalSharesHuman = Number(formatUnits(vault.totalShares, vault.token1Decimals));
+  const userOwnershipPct = totalSharesHuman > 0 ? (userSharesHuman / totalSharesHuman) * 100 : 0;
 
   // Calculations for Withdraw
   const sharesToBurn = (vault.userShares * BigInt(withdrawPercent)) / 100n;
@@ -59,19 +70,20 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
     vault.inv0,
     vault.inv1
   );
-  const estWithdrawValUsd = estToken0 * vault.spotPrice + estToken1;
+  const estWithdrawValToken1 = estToken0 * vault.spotPrice + estToken1;
 
   // Preset Ratio Handlers
-  const setPresetRatio = (mode: "eth" | "balanced" | "usdc") => {
-    if (mode === "eth") {
-      setAmount0("2.0");
+  const setPresetRatio = (mode: "token0" | "balanced" | "token1") => {
+    const base0 = 10.0;
+    if (mode === "token0") {
+      setAmount0(base0.toFixed(2));
       setAmount1("0");
     } else if (mode === "balanced") {
-      setAmount0("1.0");
-      setAmount1("2540.0");
+      setAmount0(base0.toFixed(2));
+      setAmount1((base0 * vault.spotPrice).toFixed(2));
     } else {
       setAmount0("0");
-      setAmount1("5000.0");
+      setAmount1((base0 * vault.spotPrice).toFixed(2));
     }
   };
 
@@ -88,8 +100,27 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
           </p>
         </div>
         <span className="text-[11px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded">
-          Zero Swap Slippage
+          Zero Swap Friction
         </span>
+      </div>
+
+      {/* Persistent User Position Bar */}
+      <div className="rounded-lg border border-white/[0.08] bg-[#16171a] px-3.5 py-2.5 flex items-center justify-between text-xs">
+        <div>
+          <div className="text-[11px] text-zinc-400">Your Vault Shares</div>
+          <div className="font-mono font-semibold text-zinc-100 tabular-nums mt-0.5">
+            {userSharesHuman.toFixed(4)}{" "}
+            <span className="text-[11px] font-normal text-zinc-400">
+              ({userOwnershipPct.toFixed(2)}% pool)
+            </span>
+          </div>
+        </div>
+        <div className="text-right">
+          <div className="text-[11px] text-zinc-400">Position Value</div>
+          <div className="font-mono font-semibold text-emerald-400 tabular-nums mt-0.5">
+            {vault.userValueUsd.toFixed(2)} {vault.token1Symbol}
+          </div>
+        </div>
       </div>
 
       <Tabs value={tab} onValueChange={setTab} className="w-full">
@@ -112,10 +143,10 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
             <div className="flex gap-1.5">
               <button
                 type="button"
-                onClick={() => setPresetRatio("eth")}
+                onClick={() => setPresetRatio("token0")}
                 className="h-6 px-2 text-[11px] font-mono rounded bg-zinc-900 border border-white/[0.08] text-zinc-400 hover:text-zinc-200 transition-colors"
               >
-                100% ETH
+                100% {vault.token0Symbol}
               </button>
               <button
                 type="button"
@@ -126,10 +157,10 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
               </button>
               <button
                 type="button"
-                onClick={() => setPresetRatio("usdc")}
+                onClick={() => setPresetRatio("token1")}
                 className="h-6 px-2 text-[11px] font-mono rounded bg-zinc-900 border border-white/[0.08] text-zinc-400 hover:text-zinc-200 transition-colors"
               >
-                100% USDC
+                100% {vault.token1Symbol}
               </button>
             </div>
           </div>
@@ -137,8 +168,8 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
           {/* Token0 Input */}
           <div className="rounded-lg border border-white/[0.08] bg-[#16171a] p-3 space-y-1">
             <div className="flex justify-between text-xs text-zinc-400">
-              <span>Token0 (WETH)</span>
-              <span className="font-mono text-[11px]">Balance: 12.50</span>
+              <span>Token0 ({vault.token0Symbol})</span>
+              <span className="font-mono text-[11px]">Decimals: {vault.token0Decimals}</span>
             </div>
             <div className="flex items-center gap-2">
               <Input
@@ -151,24 +182,24 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
                 placeholder="0.0"
               />
               <span className="text-xs font-mono font-medium text-zinc-300 bg-zinc-800 border border-white/[0.08] px-2 py-0.5 rounded">
-                WETH
+                {vault.token0Symbol}
               </span>
             </div>
             <div className="text-[11px] text-zinc-500 font-mono">
-              ≈ ${(parsed0 * vault.spotPrice).toFixed(2)} USD
+              ≈ {(parsed0 * vault.spotPrice).toFixed(2)} {vault.token1Symbol}
             </div>
           </div>
 
           {/* Token1 Input */}
           <div className="rounded-lg border border-white/[0.08] bg-[#16171a] p-3 space-y-1">
             <div className="flex justify-between text-xs text-zinc-400">
-              <span>Token1 (USDC)</span>
-              <span className="font-mono text-[11px]">Balance: 25,000.00</span>
+              <span>Token1 ({vault.token1Symbol})</span>
+              <span className="font-mono text-[11px]">Decimals: {vault.token1Decimals}</span>
             </div>
             <div className="flex items-center gap-2">
               <Input
                 type="number"
-                step="1"
+                step="0.01"
                 min="0"
                 value={amount1}
                 onChange={(e) => setAmount1(e.target.value)}
@@ -176,21 +207,21 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
                 placeholder="0.0"
               />
               <span className="text-xs font-mono font-medium text-zinc-300 bg-zinc-800 border border-white/[0.08] px-2 py-0.5 rounded">
-                USDC
+                {vault.token1Symbol}
               </span>
             </div>
             <div className="text-[11px] text-zinc-500 font-mono">
-              ≈ ${parsed1.toFixed(2)} USD
+              ≈ {parsed1.toFixed(2)} {vault.token1Symbol}
             </div>
           </div>
 
           {/* Deposit Simulation Breakdown */}
           <div className="rounded-lg border border-white/[0.06] bg-[#141518] p-3 space-y-2 text-xs">
-            <div className="text-zinc-400 font-medium">Deposit Simulation</div>
+            <div className="text-zinc-400 font-medium">Deposit Preview</div>
             <div className="grid grid-cols-2 gap-1.5 pt-1 text-zinc-400 font-mono text-[11px]">
-              <div>Total Inflow:</div>
+              <div>Total Value:</div>
               <div className="text-right text-zinc-200 tabular-nums">
-                ${totalDepositValUsd.toFixed(2)} USD
+                {totalDepositValToken1.toFixed(2)} {vault.token1Symbol}
               </div>
 
               <div>Estimated Shares:</div>
@@ -205,7 +236,7 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
 
               <div>Swap Friction:</div>
               <div className="text-right text-emerald-400 tabular-nums">
-                $0.00 (Zero Swap Drag)
+                0% (Zero Swap Drag)
               </div>
             </div>
           </div>
@@ -223,7 +254,7 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
             <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>Deposit confirmed. Held in idle reserves for next rebalance.</span>
+                <span>Deposit confirmed! Tokens added to idle reserves.</span>
               </div>
               <button
                 type="button"
@@ -238,13 +269,18 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
           {/* Submit Action */}
           <button
             type="button"
-            disabled={depositStatus === "depositing" || totalDepositValUsd <= 0}
-            onClick={() => handleDeposit(amount0, amount1)}
+            disabled={depositStatus === "depositing" || depositStatus === "approving" || totalDepositValToken1 <= 0}
+            onClick={async () => {
+              await handleDeposit(amount0, amount1);
+              vault.refetch();
+            }}
             className="w-full h-10 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-medium text-xs tracking-wide transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]"
           >
-            {depositStatus === "depositing"
+            {depositStatus === "approving"
+              ? "Approving Token Allowance..."
+              : depositStatus === "depositing"
               ? "Confirming Deposit..."
-              : `Deposit $${totalDepositValUsd.toFixed(2)} Liquidity`}
+              : `Deposit ${totalDepositValToken1.toFixed(2)} ${vault.token1Symbol} Value`}
           </button>
         </TabsContent>
 
@@ -255,11 +291,11 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
             <div className="flex justify-between text-xs text-zinc-400">
               <span>Your Vault Shares</span>
               <span className="font-mono text-zinc-300">
-                {(Number(vault.userShares) / 1e6).toFixed(2)} Shares
+                {userSharesHuman.toFixed(4)} Shares ({userOwnershipPct.toFixed(2)}%)
               </span>
             </div>
             <div className="text-xl font-mono tabular-nums font-semibold text-zinc-100">
-              ${vault.userValueUsd.toFixed(2)} <span className="text-xs text-zinc-500 font-normal">USD</span>
+              {vault.userValueUsd.toFixed(2)} <span className="text-xs text-zinc-500 font-normal">{vault.token1Symbol}</span>
             </div>
           </div>
 
@@ -301,19 +337,19 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
           <div className="rounded-lg border border-white/[0.06] bg-[#141518] p-3 space-y-2 text-xs">
             <div className="text-zinc-400 font-medium">Pro-Rata Settlement</div>
             <div className="grid grid-cols-2 gap-1.5 pt-1 text-zinc-400 font-mono text-[11px]">
-              <div>WETH Returned:</div>
+              <div>{vault.token0Symbol} Returned:</div>
               <div className="text-right text-zinc-200 tabular-nums">
-                {estToken0.toFixed(4)} WETH
+                {estToken0.toFixed(4)} {vault.token0Symbol}
               </div>
 
-              <div>USDC Returned:</div>
+              <div>{vault.token1Symbol} Returned:</div>
               <div className="text-right text-zinc-200 tabular-nums">
-                {estToken1.toFixed(2)} USDC
+                {estToken1.toFixed(2)} {vault.token1Symbol}
               </div>
 
-              <div>Total Estimated Value:</div>
+              <div>Estimated Value:</div>
               <div className="text-right text-zinc-100 font-medium tabular-nums">
-                ${estWithdrawValUsd.toFixed(2)} USD
+                {estWithdrawValToken1.toFixed(2)} {vault.token1Symbol}
               </div>
             </div>
           </div>
@@ -331,7 +367,7 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
             <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>Withdrawal confirmed. Tokens returned to wallet.</span>
+                <span>Withdrawal confirmed! Tokens returned to wallet.</span>
               </div>
               <button
                 type="button"
@@ -347,12 +383,15 @@ export const DepositWithdraw: React.FC<DepositWithdrawProps> = ({ vault }) => {
           <button
             type="button"
             disabled={withdrawStatus === "withdrawing" || sharesToBurn <= 0n}
-            onClick={() => handleWithdraw(sharesToBurn)}
+            onClick={async () => {
+              await handleWithdraw(sharesToBurn);
+              vault.refetch();
+            }}
             className="w-full h-10 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-medium text-xs tracking-wide transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]"
           >
             {withdrawStatus === "withdrawing"
               ? "Burning Shares..."
-              : `Withdraw ${withdrawPercent}% ($${estWithdrawValUsd.toFixed(2)})`}
+              : `Withdraw ${withdrawPercent}% (${estWithdrawValToken1.toFixed(2)} ${vault.token1Symbol})`}
           </button>
         </TabsContent>
       </Tabs>

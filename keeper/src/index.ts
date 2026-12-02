@@ -26,6 +26,7 @@ Environment Variables:
   EDGE_THRESHOLD_PERCENT  Threshold to consider price near boundary (default: 0.20)
   TARGET_WIDTH_TICKS      Target width in ticks for solved range (default: 240)
   MAX_DUST_BPS            Maximum acceptable dust tolerance in basis points (default: 1000)
+  IDLE_THRESHOLD_BPS      Idle reserve threshold in bps to trigger absorption (default: 500)
     `);
     process.exit(0);
   }

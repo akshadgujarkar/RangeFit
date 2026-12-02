@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { useAccount, useWriteContract } from "wagmi";
+import { useAccount, usePublicClient, useWriteContract } from "wagmi";
 import { DEFAULT_HOOK_ADDRESS, RangeFitHookAbi } from "../config/contracts";
 
 export function useWithdraw() {
   const { isConnected } = useAccount();
   const { writeContractAsync } = useWriteContract();
+  const publicClient = usePublicClient();
 
   const [status, setStatus] = useState<
     "idle" | "withdrawing" | "success" | "error"
@@ -51,7 +52,11 @@ export function useWithdraw() {
         abi: RangeFitHookAbi,
         functionName: "withdraw",
         args: [sharesToBurn, 0n, 0n],
-      });
+      } as any);
+
+      if (publicClient) {
+        await publicClient.waitForTransactionReceipt({ hash });
+      }
 
       setTxHash(hash);
       setStatus("success");

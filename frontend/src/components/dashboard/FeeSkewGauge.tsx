@@ -13,6 +13,8 @@ export const FeeSkewGauge: React.FC<FeeSkewGaugeProps> = ({ vault }) => {
     token0FeePercent,
     token1FeePercent,
     feeSkewEnabled,
+    token0Symbol,
+    token1Symbol,
   } = vault;
 
   const ratio1 = 100 - inventoryRatioToken0;
@@ -52,13 +54,13 @@ export const FeeSkewGauge: React.FC<FeeSkewGaugeProps> = ({ vault }) => {
       <div className="space-y-2">
         <div className="flex justify-between text-xs font-mono">
           <span className="text-zinc-300">
-            WETH: {inventoryRatioToken0.toFixed(1)}%
+            {token0Symbol}: {inventoryRatioToken0.toFixed(1)}%
           </span>
           <span className="text-zinc-500">
             Target: {targetRatioPercent.toFixed(0)}% / {targetRatioPercent.toFixed(0)}%
           </span>
           <span className="text-zinc-300">
-            USDC: {ratio1.toFixed(1)}%
+            {token1Symbol}: {ratio1.toFixed(1)}%
           </span>
         </div>
 
@@ -75,11 +77,11 @@ export const FeeSkewGauge: React.FC<FeeSkewGaugeProps> = ({ vault }) => {
 
         <div className="flex justify-between items-center text-[11px] font-mono text-zinc-500">
           <span>
-            {skew > 0 ? `+${skew.toFixed(1)}% excess WETH` : `${skew.toFixed(1)}% WETH`}
+            {skew > 0 ? `+${skew.toFixed(1)}% excess ${token0Symbol}` : `${skew.toFixed(1)}% ${token0Symbol}`}
           </span>
           <span>Inventory offset: {Math.abs(skew).toFixed(1)}%</span>
           <span>
-            {skew > 0 ? `-${skew.toFixed(1)}% deficit USDC` : `+${Math.abs(skew).toFixed(1)}% USDC`}
+            {skew > 0 ? `-${skew.toFixed(1)}% deficit ${token1Symbol}` : `+${Math.abs(skew).toFixed(1)}% ${token1Symbol}`}
           </span>
         </div>
       </div>
@@ -89,7 +91,7 @@ export const FeeSkewGauge: React.FC<FeeSkewGaugeProps> = ({ vault }) => {
         {/* Sell Token0 */}
         <div className="rounded-lg border border-white/[0.06] bg-[#16171a] p-3.5 space-y-1">
           <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span>Sell WETH (Worsens Skew)</span>
+            <span>Sell {token0Symbol} (Worsens Skew)</span>
             <span className="text-[10px] font-mono text-red-400 bg-red-500/10 border border-red-500/20 px-1.5 py-0.5 rounded">
               +{((token0FeePercent - baseFeePercent) * 100).toFixed(0)} bps
             </span>
@@ -105,7 +107,7 @@ export const FeeSkewGauge: React.FC<FeeSkewGaugeProps> = ({ vault }) => {
         {/* Buy Token0 */}
         <div className="rounded-lg border border-white/[0.06] bg-[#16171a] p-3.5 space-y-1">
           <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span>Buy WETH (Restores Skew)</span>
+            <span>Buy {token0Symbol} (Restores Skew)</span>
             <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded">
               -{((baseFeePercent - token1FeePercent) * 100).toFixed(0)} bps
             </span>

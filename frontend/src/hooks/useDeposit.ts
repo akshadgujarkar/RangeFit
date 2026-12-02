@@ -1,11 +1,17 @@
 import { useState } from "react";
-import { useAccount, useWriteContract } from "wagmi";
-import { parseUnits } from "viem";
-import { DEFAULT_HOOK_ADDRESS, RangeFitHookAbi } from "../config/contracts";
+import { useAccount, useWriteContract, usePublicClient } from "wagmi";
+import { formatUnits, parseUnits, maxUint256, type Address } from "viem";
+import { DEFAULT_HOOK_ADDRESS, RangeFitHookAbi, ERC20Abi } from "../config/contracts";
 
-export function useDeposit() {
-  const { isConnected } = useAccount();
+export function useDeposit(
+  token0Address?: Address,
+  token1Address?: Address,
+  token0Decimals = 18,
+  token1Decimals = 18
+) {
+  const { address, isConnected } = useAccount();
   const { writeContractAsync } = useWriteContract();
+  const publicClient = usePublicClient();
 
   const [status, setStatus] = useState<
     "idle" | "approving" | "depositing" | "success" | "error"
@@ -18,13 +24,15 @@ export function useDeposit() {
     amount1: number,
     spotPrice: number,
     totalShares: bigint,
-    totalVaultValue: number
+    totalVaultValue: number,
+    token1Decimals: number = 18
   ): number => {
     if (amount0 <= 0 && amount1 <= 0) return 0;
-    const depositValUsd = amount0 * spotPrice + amount1;
-    if (totalVaultValue === 0) return depositValUsd;
-    const ratio = Number(totalShares) / totalVaultValue;
-    return depositValUsd * (ratio > 0 ? ratio : 1);
+    const depositValToken1 = amount0 * spotPrice + amount1;
+    if (totalVaultValue <= 0 || totalShares === 0n) return depositValToken1;
+    const totalSharesHuman = Number(formatUnits(totalShares, token1Decimals));
+    const ratio = totalSharesHuman / totalVaultValue;
+    return depositValToken1 * (ratio > 0 ? ratio : 1);
   };
 
   const handleDeposit = async (
@@ -41,28 +49,72 @@ export function useDeposit() {
     }
 
     try {
-      setStatus("depositing");
       setErrorMessage(null);
 
-      if (!isConnected || DEFAULT_HOOK_ADDRESS === "0x0000000000000000000000000000000000000000") {
+      if (!isConnected || DEFAULT_HOOK_ADDRESS === "0x0000000000000000000000000000000000000000" || !publicClient || !address) {
         // Simulated execution for interactive demo mode
+        setStatus("depositing");
         await new Promise((resolve) => setTimeout(resolve, 1200));
         setTxHash("0x" + Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join(""));
         setStatus("success");
         return;
       }
 
-      const parsed0 = parseUnits(amount0Str || "0", 18);
-      const parsed1 = parseUnits(amount1Str || "0", 6);
-      const minShares = 0n; // slippage protected in production
+      const parsed0 = parseUnits(amount0Str || "0", token0Decimals);
+      const parsed1 = parseUnits(amount1Str || "0", token1Decimals);
+      const minShares = 0n;
 
+      // 1. Check & execute approvals if necessary
+      if (token0Address && parsed0 > 0n) {
+        const allowance0 = (await publicClient.readContract({
+          address: token0Address,
+          abi: ERC20Abi,
+          functionName: "allowance",
+          args: [address, DEFAULT_HOOK_ADDRESS],
+        } as any)) as bigint;
+
+        if (allowance0 < parsed0) {
+          setStatus("approving");
+          const approveHash0 = await writeContractAsync({
+            address: token0Address,
+            abi: ERC20Abi,
+            functionName: "approve",
+            args: [DEFAULT_HOOK_ADDRESS, maxUint256],
+          } as any);
+          await publicClient.waitForTransactionReceipt({ hash: approveHash0 });
+        }
+      }
+
+      if (token1Address && parsed1 > 0n) {
+        const allowance1 = (await publicClient.readContract({
+          address: token1Address,
+          abi: ERC20Abi,
+          functionName: "allowance",
+          args: [address, DEFAULT_HOOK_ADDRESS],
+        } as any)) as bigint;
+
+        if (allowance1 < parsed1) {
+          setStatus("approving");
+          const approveHash1 = await writeContractAsync({
+            address: token1Address,
+            abi: ERC20Abi,
+            functionName: "approve",
+            args: [DEFAULT_HOOK_ADDRESS, maxUint256],
+          } as any);
+          await publicClient.waitForTransactionReceipt({ hash: approveHash1 });
+        }
+      }
+
+      // 2. Execute deposit
+      setStatus("depositing");
       const hash = await writeContractAsync({
         address: DEFAULT_HOOK_ADDRESS,
         abi: RangeFitHookAbi,
         functionName: "deposit",
         args: [parsed0, parsed1, minShares],
-      });
+      } as any);
 
+      await publicClient.waitForTransactionReceipt({ hash });
       setTxHash(hash);
       setStatus("success");
     } catch (err: any) {
