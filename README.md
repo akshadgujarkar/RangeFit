@@ -97,8 +97,8 @@ $$L = \frac{Y \cdot Q96}{s - u}, \qquad v = \frac{L \cdot Q96 \cdot s}{L \cdot Q
 ### Feasibility Conditions
 A swapless in-range position straddling spot price $s$ exists if and only if:
 1. $X > 0$ and $Y > 0$
-2. $\text{MIN\_SQRT\_PRICE} \le u < s$
-3. $L \cdot Q96 > X \cdot s$ and $v \le \text{MAX\_SQRT\_PRICE}$
+2. `MIN_SQRT_PRICE` ≤ $u < s$
+3. $L \cdot Q96 > X \cdot s$ and $v$ ≤ `MAX_SQRT_PRICE`
 
 ---
 
