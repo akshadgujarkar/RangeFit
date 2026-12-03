@@ -4,6 +4,14 @@
 
 RangeFit is a Uniswap v4 **Hook-as-LP** vault that re-ranges concentrated liquidity positions **without executing token swaps**. Instead of trading assets to force inventory into an arbitrary symmetric interval, RangeFit analytically solves in fixed-point Q96 arithmetic for the asymmetric bounds $[u, v]$ that fit existing inventory at spot price—eliminating swap fees, slippage, and rebalancing MEV while turning inventory skew into dynamic swap fee yield.
 
+
+
+## 🎥 Demo & Presentation
+
+| Resource | Link |
+|---|---|
+| 📹 **Demo Video** | [Watch on YouTube](https://youtu.be/6zlt6CzCuyY?si=yjNRN6OZUN_qVHDt) |
+| 📊 **Presentation Slides** | [View on Google Slides](https://docs.google.com/presentation/d/1Y1AJu5XIi4GDHoPxa6XdgzHjW-LjGlm9/edit?usp=sharing&ouid=117542859401079333379&rtpof=true&sd=true) |
 ---
 
 ## 🤝 Partner Integrations
