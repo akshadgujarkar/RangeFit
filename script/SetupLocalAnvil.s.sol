@@ -26,8 +26,9 @@ contract SetupLocalAnvilScript is Script {
 
     function run() external {
         uint256 deployerKey = 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80; // Anvil account 0
+        uint256 demoAccount1key = 0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d;
         address deployer = vm.addr(deployerKey);
-
+        address demoAccount1 = vm.addr(demoAccount1key);
         vm.startBroadcast(deployerKey);
 
         // 1. Deploy PoolManager directly without etching
@@ -38,6 +39,8 @@ contract SetupLocalAnvilScript is Script {
         MockERC20 rawTokenB = new MockERC20("Token B", "TKNB", 18);
         rawTokenA.mint(deployer, 1_000_000 ether);
         rawTokenB.mint(deployer, 1_000_000 ether);
+        rawTokenA.mint(demoAccount1, 1_000_000 ether);
+        rawTokenB.mint(demoAccount1, 1_000_000 ether);
 
         (MockERC20 token0, MockERC20 token1) = address(rawTokenA) < address(rawTokenB)
             ? (rawTokenA, rawTokenB)

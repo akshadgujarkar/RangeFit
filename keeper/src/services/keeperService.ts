@@ -227,10 +227,12 @@ export class KeeperService {
       `  • Inventory: Token0=${state.totalInv0} (idle: ${state.idle0}) | Token1=${state.totalInv1} (idle: ${state.idle1})`
     );
 
+    const idleThresholdBps = this.config.idleThresholdBps ?? 500n;
     const decision: RebalanceDecision = evaluateRebalance(
       state,
       this.config.edgeThresholdPercent,
-      this.config.idleThresholdBps ?? 500n
+      idleThresholdBps,
+      this.config.targetWidthTicks
     );
 
     console.log(`  • Decision: ${decision.reason}`);
@@ -256,7 +258,22 @@ export class KeeperService {
       return;
     }
 
-    // Loop-prevention safeguard: for pure idle absorption (when active liquidity exists and
+    // Loop-prevention safeguard 1: skip no-op same-range rebalances unless sweeping meaningful idle reserves
+    // or clearing an explicit on-chain rebalanceDue flag.
+    const isSameRange =
+      state.activeLiquidity > 0n &&
+      solved.newTickLower === state.tickLower &&
+      solved.newTickUpper === state.tickUpper;
+    const hasSweepableIdle =
+      decision.idleRatioBps >= idleThresholdBps && solved.dustBps < decision.idleRatioBps;
+    if (isSameRange && !hasSweepableIdle && !state.rebalanceDue) {
+      console.log(
+        `  • Skipping no-op rebalance: optimal bounds [${solved.newTickLower}, ${solved.newTickUpper}] match active position.`
+      );
+      return;
+    }
+
+    // Loop-prevention safeguard 2: for pure idle absorption (when active liquidity exists and
     // price is still in range), skip rebalancing unless it meaningfully reduces idle dust.
     if (
       decision.isIdleAbsorption &&

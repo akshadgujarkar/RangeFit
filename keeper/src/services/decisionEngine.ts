@@ -63,7 +63,8 @@ export function computeIdleRatioBps(state: Pick<PoolVaultState, "spotPriceX96" |
 export function evaluateRebalance(
   state: PoolVaultState,
   edgeThresholdPercent: number = 0.20,
-  idleThresholdBps: bigint = 500n
+  idleThresholdBps: bigint = 500n,
+  targetWidthTicks: number = 240
 ): RebalanceDecision {
   const idleRatioBps = computeIdleRatioBps(state);
 
@@ -150,9 +151,13 @@ export function evaluateRebalance(
     };
   }
 
-  // 6. Near-boundary proximity check
+  // 6. Near-boundary proximity check (bounded by targetWidthTicks so skewed ranges don't self-trigger)
   const width = state.tickUpper - state.tickLower;
-  const edgeTicks = Math.floor(width * edgeThresholdPercent);
+  const rawEdgeTicks = Math.floor(width * edgeThresholdPercent);
+  const edgeTicks =
+    targetWidthTicks > 0
+      ? Math.min(rawEdgeTicks, Math.max(1, Math.floor(targetWidthTicks * edgeThresholdPercent)))
+      : rawEdgeTicks;
   const isNearEdge =
     state.rebalanceDue ||
     state.currentTick <= state.tickLower + edgeTicks ||

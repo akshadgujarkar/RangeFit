@@ -165,6 +165,27 @@ describe("DecisionEngine Tests", () => {
     expect(decision.isCooldownActive).toBe(true);
     expect(decision.isIdleAbsorption).toBe(false);
   });
+
+  it("Wide asymmetric range does not self-trigger 20% edge loop", () => {
+    const state = getBaseState();
+    // Skewed range [-300, 4920] (width = 5220), spot = +514 (~15.6% through range, but 814 ticks from lower)
+    state.tickLower = -300;
+    state.tickUpper = 4920;
+    state.currentTick = 514;
+    state.idle0 = 0n;
+    state.idle1 = 0n;
+
+    // Bounded by targetWidthTicks=720 -> edgeTicks = min(1044, 144) = 144 -> trigger <= -156
+    const healthyDecision = evaluateRebalance(state, 0.20, 500n, 720);
+    expect(healthyDecision.shouldRebalance).toBe(false);
+    expect(healthyDecision.isNearEdge).toBe(false);
+
+    // Moving within bounded 144-tick buffer (-200 <= -156) triggers rebalance
+    state.currentTick = -200;
+    const edgeDecision = evaluateRebalance(state, 0.20, 500n, 720);
+    expect(edgeDecision.shouldRebalance).toBe(true);
+    expect(edgeDecision.isNearEdge).toBe(true);
+  });
 });
 
 describe("SolverService Tests", () => {
